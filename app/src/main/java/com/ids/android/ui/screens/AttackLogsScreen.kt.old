@@ -1,0 +1,269 @@
+package com.ids.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ids.android.IDSApplication
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AttackLogsScreen(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var logs by remember { mutableStateOf<List<com.ids.shared.models.DetectionLog>>(emptyList()) }
+    var selectedFilter by remember { mutableStateOf("All") }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var isExporting by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    
+    LaunchedEffect(Unit) {
+        scope.launch {
+            try {
+                logs = IDSApplication.instance.apiClient.getLogs(100, 0)
+            } catch (e: Exception) {
+                // Handle error
+            }
+        }
+    }
+    
+    // Show export success/error message
+    exportMessage?.let { message ->
+        LaunchedEffect(message) {
+            kotlinx.coroutines.delay(3000)
+            exportMessage = null
+        }
+    }
+    
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Attack Logs") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showExportMenu = true }) {
+                        Icon(Icons.Default.Share, contentDescription = "Export", tint = Color.White)
+                    }
+                    
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Export as CSV") },
+                            onClick = {
+                                showExportMenu = false
+                                scope.launch {
+                                    isExporting = true
+                                    try {
+                                        val database = IDSApplication.instance.database
+                                        val dbLogs = database.detectionLogDao().getLogs(1000)
+                                        val logList = dbLogs.first()
+                                        val file = com.ids.android.utils.ExportHelper.exportLogsToCSV(context, logList)
+                                        com.ids.android.utils.ExportHelper.shareFile(context, file, "text/csv")
+                                        exportMessage = "Exported ${logList.size} logs"
+                                    } catch (e: Exception) {
+                                        exportMessage = "Export failed: ${e.message}"
+                                    } finally {
+                                        isExporting = false
+                                    }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Default.TableChart, null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export as JSON") },
+                            onClick = {
+                                showExportMenu = false
+                                scope.launch {
+                                    isExporting = true
+                                    try {
+                                        val database = IDSApplication.instance.database
+                                        val dbLogs = database.detectionLogDao().getLogs(1000)
+                                        val logList = dbLogs.first()
+                                        val file = com.ids.android.utils.ExportHelper.exportLogsToJSON(context, logList)
+                                        com.ids.android.utils.ExportHelper.shareFile(context, file, "application/json")
+                                        exportMessage = "Exported ${logList.size} logs"
+                                    } catch (e: Exception) {
+                                        exportMessage = "Export failed: ${e.message}"
+                                    } finally {
+                                        isExporting = false
+                                    }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Default.Code, null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Generate Report") },
+                            onClick = {
+                                showExportMenu = false
+                                scope.launch {
+                                    isExporting = true
+                                    try {
+                                        val database = IDSApplication.instance.database
+                                        val dbLogs = database.detectionLogDao().getLogs(1000)
+                                        val dbAlerts = database.alertDao().getAllAlerts()
+                                        val logList = dbLogs.first()
+                                        val alertList = dbAlerts.first()
+                                        val file = com.ids.android.utils.ExportHelper.generateTextReport(context, logList, alertList)
+                                        com.ids.android.utils.ExportHelper.shareFile(context, file, "text/plain")
+                                        exportMessage = "Report generated"
+                                    } catch (e: Exception) {
+                                        exportMessage = "Report failed: ${e.message}"
+                                    } finally {
+                                        isExporting = false
+                                    }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Default.Description, null) }
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF1A1F3A),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                )
+            )
+        },
+        snackbarHost = {
+            exportMessage?.let { message ->
+                androidx.compose.material3.Snackbar(
+                    modifier = Modifier.padding(16.dp),
+                    containerColor = Color(0xFF00E5FF)
+                ) {
+                    Text(message, color = Color.Black)
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0A0E27))
+                .padding(padding)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
+            // Filter Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedFilter == "All",
+                    onClick = { selectedFilter = "All" },
+                    label = { Text("All") }
+                )
+                FilterChip(
+                    selected = selectedFilter == "Malicious",
+                    onClick = { selectedFilter = "Malicious" },
+                    label = { Text("Malicious") }
+                )
+                FilterChip(
+                    selected = selectedFilter == "Normal",
+                    onClick = { selectedFilter = "Normal" },
+                    label = { Text("Normal") }
+                )
+            }
+            
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(logs.size) { index ->
+                    LogCard(logs[index])
+                }
+            }
+            
+            }
+            
+            // Loading indicator
+            if (isExporting) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Color(0xFF00E5FF))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LogCard(log: com.ids.shared.models.DetectionLog) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1F3A))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${log.packet.sourceIp} → ${log.packet.destinationIp}",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                        .format(Date(log.timestamp)),
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Classification: ${log.result.classification}",
+                fontSize = 12.sp,
+                color = if (log.result.classification == "Malicious") Color(0xFFFF5252) else Color(0xFF00BFA5)
+            )
+            if (log.result.attackType != null) {
+                Text(
+                    text = "Attack Type: ${log.result.attackType}",
+                    fontSize = 12.sp,
+                    color = Color.White
+                )
+            }
+            Text(
+                text = "Severity: ${log.result.severity}",
+                fontSize = 12.sp,
+                color = when (log.result.severity) {
+                    "Critical" -> Color(0xFFFF5252)
+                    "High" -> Color(0xFFFF6E40)
+                    "Medium" -> Color(0xFFFFAB00)
+                    else -> Color.Gray
+                }
+            )
+            Text(
+                text = "Confidence: ${(log.result.confidence * 100).toInt()}%",
+                fontSize = 11.sp,
+                color = Color.Gray
+            )
+        }
+    }
+}

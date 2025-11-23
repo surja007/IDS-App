@@ -1,0 +1,10 @@
+## This file is a template for local.properties
+## Copy this file to local.properties and fill in your values
+## NEVER commit local.properties to version control
+
+# Location of the Android SDK
+sdk.dir=/path/to/your/Android/Sdk
+
+# Gemini API Key for AI Chatbot
+# Get your key from: https://makersuite.google.com/app/apikey
+GEMINI_API_KEY=your_api_key_here
